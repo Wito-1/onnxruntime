@@ -1,0 +1,96 @@
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+
+package(default_visibility = ["//visibility:public"])
+
+ORT_LOCAL_DEFINES = [
+    "ONNX_ML=1",
+    "ONNX_NAMESPACE=onnx",
+    "PLATFORM_POSIX",
+    "USE_TENSORRT=1",
+    "ONNXIFI_BUILD_LIBRARY=1",
+]
+
+ORT_COPTS = [
+    "-std=c++20",
+    "-Wno-parentheses",
+    "-Wno-comment",
+    "-Wno-deprecated-declarations",
+]
+
+ORT_INCLUDES = []
+
+CUDA_DEPS = [
+    "@cuda//:cuda_runtime",
+    "@cuda//:cublas",
+    "//third_party:cudnn",
+]
+
+# ─── Headers visible to the core runtime (no TensorRT deps) ────────────────
+
+cc_library(
+    name = "tensorrt_provider_headers",
+    hdrs = glob(["*.h"]),
+    includes = ORT_INCLUDES,
+    deps = [
+        "//:onnxruntime_include_headers",
+    ],
+)
+
+# ─── TensorRT provider C++ sources ─────────────────────────────────────────
+
+cc_library(
+    name = "tensorrt_provider_cc",
+    srcs = glob(["*.cc"]),
+    hdrs = glob(["*.h"]),
+    copts = ORT_COPTS,
+    local_defines = ORT_LOCAL_DEFINES,
+    includes = ORT_INCLUDES,
+    deps = [
+        "//onnxruntime:ort_internal_headers",
+        "//onnxruntime:onnxruntime_common",
+        "//onnxruntime:onnxruntime_flatbuffers",
+        "//onnxruntime:onnxruntime_providers_shared",
+        "//onnxruntime/core/providers/cuda:cuda_provider_headers",
+        "//onnxruntime/core/providers/cuda:cuda_stream_graph",
+        "//:onnxruntime_include_headers",
+        "//third_party:tensorrt",
+        "@onnx",
+        "@onnx//:onnx_proto_cc",
+        "@abseil-cpp//absl/container:flat_hash_map",
+        "@abseil-cpp//absl/container:flat_hash_set",
+        "@abseil-cpp//absl/container:inlined_vector",
+        "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/types:span",
+        "@protobuf//:protobuf_lite",
+        "@flatbuffers//:flatbuffers",
+        "@boost.mp11",
+        "@gsl",
+        "@safeint",
+        "@eigen",
+    ] + CUDA_DEPS,
+)
+
+# ─── TensorRT provider shared library ──────────────────────────────────────
+# Build with: bazel build //onnxruntime/core/providers/tensorrt:onnxruntime_providers_tensorrt
+
+cc_binary(
+    name = "libonnxruntime_providers_tensorrt.so",
+    srcs = [],
+    linkshared = True,
+    linkopts = [
+        "-ldl",
+        "-lpthread",
+        "-Wl,--version-script=$(location version_script.lds)",
+        "-Wl,--gc-sections",
+        "-Wl,-z,noexecstack",
+    ],
+    additional_linker_inputs = ["version_script.lds"],
+    deps = [
+        ":tensorrt_provider_cc",
+    ],
+)
+
+alias(
+    name = "onnxruntime_providers_tensorrt",
+    actual = ":libonnxruntime_providers_tensorrt.so",
+)

@@ -1,0 +1,172 @@
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+load("@rules_cuda//cuda:defs.bzl", "cuda_library")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files([
+    "symbols.txt",
+    "cuda_stream_handle.cc",
+    "cuda_stream_handle.h",
+    "cuda_graph.cc",
+    "cuda_graph.h",
+])
+
+# ─── Common settings ─────────────────────────────────────────────────────────
+
+ORT_LOCAL_DEFINES = [
+    "ONNX_ML=1",
+    "ONNX_NAMESPACE=onnx",
+    "PLATFORM_POSIX",
+    "USE_CUDA=1",
+]
+
+ORT_COPTS = [
+    "-std=c++20",
+    "-Wno-parentheses",
+    "-Wno-comment",
+]
+
+ORT_CUDA_COPTS = [
+    "--diag-suppress=177",
+    "-Xcompiler",
+    "-Wno-reorder",
+    "-Xcompiler",
+    "-Wno-error=sign-compare",
+]
+
+ORT_INCLUDES = []
+
+CUDA_DEPS = [
+    "@cuda//:cuda_runtime",
+    "@cuda//:cublas",
+    "@cuda//:curand",
+    "@cuda//:cufft",
+    "//third_party:cudnn",
+    "@cudnn_frontend",
+]
+
+# ─── CUDA stream/graph support (used by TensorRT provider) ─────────────────
+
+cc_library(
+    name = "cuda_stream_graph",
+    srcs = [
+        "cuda_stream_handle.cc",
+        "cuda_graph.cc",
+    ],
+    hdrs = [
+        "cuda_stream_handle.h",
+        "cuda_graph.h",
+    ],
+    copts = ORT_COPTS,
+    local_defines = ORT_LOCAL_DEFINES,
+    includes = ORT_INCLUDES,
+    deps = [
+        ":cuda_provider_headers",
+        "//onnxruntime:ort_internal_headers",
+        "//onnxruntime:onnxruntime_common",
+        "//onnxruntime:onnxruntime_framework",
+        "//:onnxruntime_include_headers",
+        "@gsl",
+    ] + CUDA_DEPS,
+)
+
+# ─── Headers visible to the core runtime (no CUDA deps) ────────────────────
+
+cc_library(
+    name = "cuda_provider_headers",
+    hdrs = glob(["**/*.h"]),
+    includes = ORT_INCLUDES,
+    deps = [
+        "//:onnxruntime_include_headers",
+    ],
+)
+
+# ─── CUDA kernels (.cu / .cuh) ──────────────────────────────────────────────
+
+cuda_library(
+    name = "cuda_kernels",
+    srcs = glob(["**/*.cu"]),
+    hdrs = glob([
+        "**/*.h",
+        "**/*.cuh",
+    ]),
+    copts = ORT_CUDA_COPTS,
+    local_defines = ORT_LOCAL_DEFINES,
+    includes = ORT_INCLUDES,
+    deps = [
+        "//onnxruntime:ort_internal_headers",
+        "//onnxruntime:onnxruntime_common",
+        "//onnxruntime:onnxruntime_framework",
+        "//onnxruntime/contrib_ops/cuda:cuda_contrib_headers",
+        "//:onnxruntime_include_headers",
+        "@cutlass",
+    ] + CUDA_DEPS,
+)
+
+# ─── CUDA provider C++ sources (.cc) ────────────────────────────────────────
+
+cc_library(
+    name = "cuda_provider_cc",
+    srcs = glob(
+        ["**/*.cc"],
+        exclude = [
+            "cuda_pch.cc",
+        ],
+    ),
+    hdrs = glob(["**/*.h"]),
+    copts = ORT_COPTS,
+    local_defines = ORT_LOCAL_DEFINES,
+    includes = ORT_INCLUDES,
+    deps = [
+        ":cuda_kernels",
+        "//onnxruntime:ort_internal_headers",
+        "//onnxruntime/core/providers/cpu:cpu_headers",
+        "//onnxruntime:onnxruntime_common",
+        "//onnxruntime:onnxruntime_flatbuffers",
+        "//onnxruntime:onnxruntime_framework",
+        "//onnxruntime:onnxruntime_graph",
+        "//onnxruntime:onnxruntime_util",
+        "//:onnxruntime_include_headers",
+        "@cutlass",
+        "@onnx",
+        "@onnx//:onnx_proto_cc",
+        "@abseil-cpp//absl/container:flat_hash_map",
+        "@abseil-cpp//absl/container:flat_hash_set",
+        "@abseil-cpp//absl/container:inlined_vector",
+        "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/types:span",
+        "@protobuf//:protobuf_lite",
+        "@flatbuffers//:flatbuffers",
+        "@boost.mp11",
+        "@gsl",
+        "@safeint",
+        "@eigen",
+    ] + CUDA_DEPS,
+)
+
+# ─── CUDA provider shared library ───────────────────────────────────────────
+# Build with: bazel build //onnxruntime/core/providers/cuda:onnxruntime_providers_cuda
+
+cc_binary(
+    name = "libonnxruntime_providers_cuda.so",
+    srcs = [],
+    linkshared = True,
+    linkopts = [
+        "-ldl",
+        "-lpthread",
+        "-Wl,--version-script=$(location version_script.lds)",
+        "-Wl,--gc-sections",
+        "-Wl,-z,noexecstack",
+    ],
+    additional_linker_inputs = ["version_script.lds"],
+    deps = [
+        ":cuda_provider_cc",
+        "//onnxruntime:onnxruntime_providers_shared",
+        "//onnxruntime/contrib_ops/cuda:cuda_contrib_cc",
+    ],
+)
+
+alias(
+    name = "onnxruntime_providers_cuda",
+    actual = ":libonnxruntime_providers_cuda.so",
+)

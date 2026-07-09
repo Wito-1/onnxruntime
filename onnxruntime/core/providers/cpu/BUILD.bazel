@@ -1,0 +1,35 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+exports_files(["symbols.txt"])
+
+ORT_LOCAL_DEFINES = [
+    "ONNX_ML=1",
+    "ONNX_NAMESPACE=onnx",
+    "PLATFORM_POSIX",
+]
+
+ORT_COPTS = [
+    "-std=c++20",
+    "-Wno-parentheses",
+    "-Wno-comment",
+]
+
+cc_library(
+    name = "cpu_headers",
+    hdrs = glob(["**/*.h"]),
+    copts = ORT_COPTS,
+    local_defines = ORT_LOCAL_DEFINES,
+    includes = [],
+    visibility = ["//visibility:public"],
+)
+
+# Exported as a filegroup so onnxruntime_providers can compile them
+# in a single cc_library (avoids circular deps between cpu_srcs and contrib_ops).
+filegroup(
+    name = "cpu_srcs_filegroup",
+    srcs = glob(
+        ["**/*.cc"],
+        exclude = ["*test*"],
+    ),
+    visibility = ["//onnxruntime:__pkg__"],
+)

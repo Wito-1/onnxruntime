@@ -1,0 +1,37 @@
+load("@rules_cc//cc:defs.bzl", "cc_import", "cc_library")
+
+cc_library(
+    name = "tensorrt_headers",
+    hdrs = glob(["include/*.h"]),
+    includes = ["include"],
+    visibility = ["//visibility:public"],
+)
+
+cc_import(
+    name = "nvinfer_lib",
+    shared_library = "lib/libnvinfer.so",
+    visibility = ["//visibility:public"],
+)
+
+cc_import(
+    name = "nvinfer_plugin_lib",
+    shared_library = "lib/libnvinfer_plugin.so",
+    visibility = ["//visibility:public"],
+)
+
+cc_import(
+    name = "nvonnxparser_lib",
+    shared_library = "lib/libnvonnxparser.so",
+    visibility = ["//visibility:public"],
+)
+
+cc_library(
+    name = "tensorrt",
+    visibility = ["//visibility:public"],
+    deps = [
+        ":tensorrt_headers",
+        ":nvinfer_lib",
+        ":nvinfer_plugin_lib",
+        ":nvonnxparser_lib",
+    ],
+)

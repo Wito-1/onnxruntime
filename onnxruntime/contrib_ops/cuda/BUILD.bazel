@@ -1,0 +1,115 @@
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_cuda//cuda:defs.bzl", "cuda_library")
+
+package(default_visibility = ["//visibility:public"])
+
+ORT_LOCAL_DEFINES = [
+    "ONNX_ML=1",
+    "ONNX_NAMESPACE=onnx",
+    "PLATFORM_POSIX",
+    "USE_CUDA=1",
+]
+
+ORT_COPTS = [
+    "-std=c++20",
+    "-Wno-parentheses",
+    "-Wno-comment",
+]
+
+ORT_CUDA_COPTS = [
+    "--diag-suppress=177",
+    "-Xcompiler",
+    "-Wno-reorder",
+    "-Xcompiler",
+    "-Wno-error=sign-compare",
+]
+
+ORT_INCLUDES = []
+
+CUDA_DEPS = [
+    "@cuda//:cuda_runtime",
+    "@cuda//:cublas",
+    "@cuda//:curand",
+    "@cuda//:cufft",
+    "//third_party:cudnn",
+    "@cudnn_frontend",
+]
+
+cc_library(
+    name = "cuda_contrib_headers",
+    hdrs = glob([
+        "**/*.h",
+        "**/*.cuh",
+    ]),
+    copts = ORT_COPTS,
+    local_defines = ORT_LOCAL_DEFINES,
+    includes = ORT_INCLUDES,
+    deps = [
+        "//onnxruntime:ort_internal_headers",
+        "//:onnxruntime_include_headers",
+    ] + CUDA_DEPS,
+)
+
+cuda_library(
+    name = "cuda_contrib_kernels",
+    srcs = glob(["**/*.cu"]),
+    hdrs = glob([
+        "**/*.h",
+        "**/*.cuh",
+    ]),
+    copts = ORT_CUDA_COPTS,
+    local_defines = ORT_LOCAL_DEFINES,
+    includes = ORT_INCLUDES,
+    deps = [
+        "//onnxruntime:ort_internal_headers",
+        "//onnxruntime:onnxruntime_common",
+        "//onnxruntime:onnxruntime_framework",
+        "//onnxruntime/core/providers/cuda:cuda_kernels",
+        "//:onnxruntime_include_headers",
+        "@cutlass",
+    ] + CUDA_DEPS,
+)
+
+cc_library(
+    name = "cuda_contrib_cc",
+    srcs = glob(
+        ["**/*.cc"],
+        exclude = [
+            "aten_ops/**",
+            "collective/nccl_kernels.cc",
+            "collective/sharded_moe.cc",
+            "collective/sharding_spec.cc",
+            "collective/sharding.cc",
+            "collective/distributed_*.cc",
+        ],
+    ),
+    hdrs = glob(["**/*.h"]),
+    copts = ORT_COPTS,
+    local_defines = ORT_LOCAL_DEFINES,
+    includes = ORT_INCLUDES,
+    deps = [
+        ":cuda_contrib_kernels",
+        "//onnxruntime:ort_internal_headers",
+        "//onnxruntime:onnxruntime_common",
+        "//onnxruntime:onnxruntime_flatbuffers",
+        "//onnxruntime:onnxruntime_framework",
+        "//onnxruntime:onnxruntime_graph",
+        "//onnxruntime:onnxruntime_util",
+        "//onnxruntime/core/providers/cuda:cuda_provider_cc",
+        "//:onnxruntime_include_headers",
+        "@cutlass",
+        "@onnx",
+        "@onnx//:onnx_proto_cc",
+        "@abseil-cpp//absl/container:flat_hash_map",
+        "@abseil-cpp//absl/container:flat_hash_set",
+        "@abseil-cpp//absl/container:inlined_vector",
+        "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/types:span",
+        "@protobuf//:protobuf_lite",
+        "@flatbuffers//:flatbuffers",
+        "@boost.mp11",
+        "@gsl",
+        "@safeint",
+        "@eigen",
+    ] + CUDA_DEPS,
+)

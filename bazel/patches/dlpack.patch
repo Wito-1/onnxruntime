@@ -1,0 +1,11 @@
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -2,6 +2,6 @@
+
+ cc_library(
+     name = "dlpack",
+-    hdrs = ["include/dlpack.h"],
++    hdrs = glob(["include/dlpack/**"]),
+     includes = ["include"],
+     visibility = ["//visibility:public"],
+ )

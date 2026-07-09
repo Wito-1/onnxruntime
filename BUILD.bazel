@@ -1,0 +1,124 @@
+load("@bazel_skylib//rules:run_binary.bzl", "run_binary")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+
+package(default_visibility = ["//visibility:public"])
+
+# ─── Internal headers from include/onnxruntime ───────────────────────────────
+
+cc_library(
+    name = "onnxruntime_include_headers",
+    hdrs = glob(["include/onnxruntime/**/*.h"]),
+    includes = [
+        "include",
+        "include/onnxruntime",
+        "include/onnxruntime/core/session",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        "@abseil-cpp//absl/container:flat_hash_map",
+        "@abseil-cpp//absl/container:flat_hash_set",
+        "@abseil-cpp//absl/container:inlined_vector",
+        "@abseil-cpp//absl/container:node_hash_map",
+        "@abseil-cpp//absl/container:node_hash_set",
+        "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/types:span",
+        "@gsl",
+        "@boost.mp11",
+    ],
+)
+
+# ─── Generated version script ────────────────────────────────────────────────
+
+run_binary(
+    name = "generate_version_script",
+    tool = "//tools/ci_build:gen_def",
+    srcs = [
+        "//onnxruntime/core/providers/cpu:symbols.txt",
+        "VERSION_NUMBER",
+    ],
+    outs = [
+        "onnxruntime.lds",
+        "generated_source.c",
+    ],
+    args = [
+        "--src_root",
+        "onnxruntime",
+        "--output",
+        "$(execpath onnxruntime.lds)",
+        "--output_source",
+        "$(execpath generated_source.c)",
+        "--version_file",
+        "$(execpath VERSION_NUMBER)",
+        "--style",
+        "gcc",
+        "--config",
+        "cpu",
+    ],
+)
+
+# ─── Shared library target ───────────────────────────────────────────────────
+# Build with: bazel build //:onnxruntime
+
+cc_binary(
+    name = "libonnxruntime.so",
+    srcs = [":generated_source.c"],
+    linkshared = True,
+    linkopts = [
+        "-ldl",
+        "-lpthread",
+        "-Wl,-z,noexecstack",
+        "-Wl,--version-script=$(execpath :onnxruntime.lds)",
+    ],
+    additional_linker_inputs = [":onnxruntime.lds"],
+    deps = [
+        ":onnxruntime_include_headers",
+        "//onnxruntime:onnxruntime_session",
+        "//onnxruntime:onnxruntime_optimizer",
+        "//onnxruntime:onnxruntime_providers",
+        "//onnxruntime:onnxruntime_lora",
+        "//onnxruntime:onnxruntime_framework",
+        "//onnxruntime:onnxruntime_graph",
+        "//onnxruntime:onnxruntime_util",
+        "//onnxruntime:onnxruntime_mlas",
+        "//onnxruntime:onnxruntime_common",
+        "//onnxruntime:onnxruntime_flatbuffers",
+    ],
+)
+
+alias(
+    name = "onnxruntime",
+    actual = ":libonnxruntime.so",
+)
+
+# ─── Build configuration ────────────────────────────────────────────────────
+
+config_setting(
+    name = "with_cuda",
+    define_values = {"cuda": "true"},
+)
+
+config_setting(
+    name = "with_tensorrt",
+    define_values = {"tensorrt": "true"},
+)
+
+# Build all provider shared libraries.
+# Usage:
+#   bazel build //:all_providers                          # CPU only
+#   bazel build //:all_providers --define cuda=true        # CPU + CUDA
+#   bazel build //:all_providers --define tensorrt=true    # CPU + TensorRT
+#   bazel build //:all_providers --define cuda=true --define tensorrt=true
+filegroup(
+    name = "all_providers",
+    srcs = [
+        ":libonnxruntime.so",
+        "//onnxruntime/core/providers/shared:onnxruntime_providers_shared",
+    ] + select({
+        ":with_cuda": ["//onnxruntime/core/providers/cuda:onnxruntime_providers_cuda"],
+        "//conditions:default": [],
+    }) + select({
+        ":with_tensorrt": ["//onnxruntime/core/providers/tensorrt:onnxruntime_providers_tensorrt"],
+        "//conditions:default": [],
+    }),
+)
+

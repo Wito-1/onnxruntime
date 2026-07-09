@@ -1,0 +1,23 @@
+load("@rules_cc//cc:defs.bzl", "cc_import", "cc_library")
+
+cc_library(
+    name = "cudnn_headers",
+    hdrs = glob(["include/**/*.h"]),
+    includes = ["include"],
+    visibility = ["//visibility:public"],
+)
+
+cc_import(
+    name = "cudnn_so",
+    shared_library = "lib/libcudnn.so",
+    visibility = ["//visibility:public"],
+)
+
+cc_library(
+    name = "cudnn",
+    visibility = ["//visibility:public"],
+    deps = [
+        ":cudnn_headers",
+        ":cudnn_so",
+    ],
+)

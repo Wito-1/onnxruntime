@@ -1,0 +1,21 @@
+# ONNX Runtime Bazel Configuration
+
+# Position independent code
+build --copt=-fPIC
+
+# Compiler warnings
+build --copt=-Wall
+
+# Treat external repo includes as -isystem (ORT uses <absl/...> angle-bracket includes)
+build --features=external_include_paths
+
+# Optimization
+build --compilation_mode=opt
+build -c opt
+
+# Suppress BCR version mismatch warnings
+build --check_direct_dependencies=off
+
+# ─── Cross-compilation: aarch64 ─────────────────────────────────────────────
+build:aarch64 --platforms=//bazel/platforms:linux_aarch64
+build:aarch64 --extra_toolchains=@llvm_toolchain//:all

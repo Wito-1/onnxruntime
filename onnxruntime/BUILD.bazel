@@ -1,0 +1,667 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("@cmake_configure_file//:cmake_configure_file.bzl", "cmake_configure_file")
+
+package(default_visibility = ["//visibility:public"])
+
+# ─── Generated config header ────────────────────────────────────────────────
+
+cmake_configure_file(
+    name = "onnxruntime_config_gen",
+    src = "//cmake:onnxruntime_config.h.in",
+    out = "onnxruntime_config.h",
+    defines = [
+        "HAS_ARRAY_BOUNDS",
+        "HAS_CLASS_MEMACCESS",
+        "HAS_DEPRECATED_COPY",
+        "HAS_DEPRECATED_DECLARATIONS",
+        "HAS_FORMAT_TRUNCATION",
+        "HAS_MAYBE_UNINITIALIZED",
+        "HAS_MISSING_BRACES",
+        "HAS_NONNULL_COMPARE",
+        "HAS_PARENTHESES",
+        "HAS_REALLOCARRAY",
+        "HAS_STRINGOP_OVERFLOW",
+        "HAS_TAUTOLOGICAL_POINTER_COMPARE",
+        "HAS_UNUSED_BUT_SET_PARAMETER",
+        "HAS_UNUSED_BUT_SET_VARIABLE",
+        "HAS_UNUSED_VARIABLE",
+        "HAS_USELESS_CAST",
+        "ORT_BUILD_INFO=ORT Build - Bazel",
+        "ORT_VERSION=1.25.0",
+    ],
+)
+
+cc_library(
+    name = "onnxruntime_config",
+    hdrs = [":onnxruntime_config.h"],
+    includes = ["."],
+    strip_include_prefix = "",
+)
+
+# ─── Common defines and includes ─────────────────────────────────────────────
+
+ORT_LOCAL_DEFINES = [
+    "ONNX_ML=1",
+    "ONNX_NAMESPACE=onnx",
+    "PLATFORM_POSIX",
+]
+
+ORT_COPTS = [
+    "-std=c++20",
+    "-Wno-parentheses",
+    "-Wno-comment",
+]
+
+ORT_INCLUDES = [
+    ".",
+    "core/mlas/inc",
+]
+
+# Common deps used by most targets
+ORT_COMMON_DEPS = [
+    ":ort_internal_headers",
+    "//:onnxruntime_include_headers",
+    "@onnx",
+    "@onnx//:onnx_proto_cc",
+    "@abseil-cpp//absl/container:flat_hash_map",
+    "@abseil-cpp//absl/container:flat_hash_set",
+    "@abseil-cpp//absl/container:inlined_vector",
+    "@abseil-cpp//absl/strings",
+    "@abseil-cpp//absl/types:span",
+    "@protobuf//:protobuf_lite",
+    "@flatbuffers//:flatbuffers",
+    "@nlohmann_json//:json",
+    "@boost.mp11",
+    "@gsl",
+    "@safeint",
+    "@eigen",
+    "@howardhinnant_date",
+    "@re2//:re2",
+]
+
+# ─── Internal headers (shared across all targets) ───────────────────────────
+
+cc_library(
+    name = "ort_internal_headers",
+    hdrs = glob([
+        "core/common/**/*.h",
+        "core/framework/*.h",
+        "core/graph/**/*.h",
+        "core/mlas/inc/*.h",
+        "core/mlas/lib/*.h",
+        "core/optimizer/**/*.h",
+        "core/platform/**/*.h",
+        "core/providers/**/*.h",
+        "core/providers/**/*.inc",
+        "core/quantization/*.h",
+        "core/session/*.h",
+        "core/session/plugin_ep/*.h",
+        "core/util/*.h",
+        "contrib_ops/cpu/**/*.h",
+        "lora/*.h",
+        "lora/adapter_format/*.h",
+    ]),
+    # Some .cc files are #included for template implementations
+    textual_hdrs = [
+        "core/framework/ort_value_tensor_slicer.cc",
+    ],
+    copts = ORT_COPTS,
+    local_defines = ORT_LOCAL_DEFINES,
+    includes = ORT_INCLUDES + ["lora"],
+    deps = [
+        ":onnxruntime_config",
+        "//:onnxruntime_include_headers",
+        "//onnxruntime/core/providers/cpu:cpu_headers",
+        "//onnxruntime/core/providers/cuda:cuda_provider_headers",
+        "//onnxruntime/core/providers/shared:shared_provider_headers",
+        "//onnxruntime/core/providers/tensorrt:tensorrt_provider_headers",
+    ],
+)
+
+# ─── onnxruntime_flatbuffers ─────────────────────────────────────────────────
+
+cc_library(
+    name = "onnxruntime_flatbuffers",
+    srcs = glob(["core/flatbuffers/*.cc"]),
+    hdrs = glob([
+        "core/flatbuffers/*.h",
+        "core/flatbuffers/schema/*.h",
+    ]),
+    copts = ORT_COPTS,
+    local_defines = ORT_LOCAL_DEFINES,
+    includes = ORT_INCLUDES,
+    deps = [
+        ":ort_internal_headers",
+        ":onnxruntime_config",
+        "//:onnxruntime_include_headers",
+        "@abseil-cpp//absl/strings",
+        "@howardhinnant_date",
+        "@flatbuffers//:flatbuffers",
+        "@gsl",
+        "@onnx",
+        "@safeint",
+        "@boost.mp11",
+    ],
+)
+
+# ─── onnxruntime_common ──────────────────────────────────────────────────────
+
+cc_library(
+    name = "onnxruntime_common",
+    srcs = glob(
+        [
+            "core/common/*.cc",
+            "core/common/logging/*.cc",
+            "core/common/logging/sinks/*.cc",
+            "core/platform/*.cc",
+            "core/platform/posix/*.cc",
+            "core/platform/logging/*.cc",
+        ],
+        exclude = [
+            "core/platform/windows/**",
+            "core/platform/android/**",
+            "core/platform/apple/**",
+        ],
+    ),
+    hdrs = glob([
+        "core/common/**/*.h",
+        "core/platform/**/*.h",
+        "core/quantization/*.h",
+    ]),
+    copts = ORT_COPTS,
+    local_defines = ORT_LOCAL_DEFINES,
+    includes = ORT_INCLUDES,
+    linkopts = [
+        "-ldl",
+        "-lpthread",
+    ],
+    deps = [
+        ":ort_internal_headers",
+        ":onnxruntime_flatbuffers",
+        "//:onnxruntime_include_headers",
+        "@abseil-cpp//absl/base",
+        "@abseil-cpp//absl/container:flat_hash_map",
+        "@abseil-cpp//absl/container:flat_hash_set",
+        "@abseil-cpp//absl/container:inlined_vector",
+        "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/synchronization",
+        "@abseil-cpp//absl/types:span",
+        "@boost.mp11",
+        "@cpuinfo",
+        "@howardhinnant_date",
+        "@eigen",
+        "@gsl",
+        "@nlohmann_json//:json",
+        "@onnx",
+        "@onnx//:onnx_proto_cc",
+        "@protobuf//:protobuf_lite",
+        "@re2//:re2",
+        "@safeint",
+    ],
+)
+
+# ─── onnxruntime_mlas (x86_64) ───────────────────────────────────────────────
+
+MLAS_HDRS = glob([
+    "core/mlas/lib/*.h",
+    "core/mlas/inc/*.h",
+    "core/mlas/lib/x86_64/*.h",
+    "core/platform/*.h",
+    "core/common/**/*.h",
+    "core/session/*.h",
+    "core/quantization/*.h",
+])
+
+MLAS_INCLUDES = [
+    ".",
+    "core/mlas/inc",
+    "core/mlas/lib",
+    "core/mlas/lib/x86_64",
+]
+
+MLAS_DEPS = [
+    ":onnxruntime_config",
+    "//:onnxruntime_include_headers",
+    "@cpuinfo",
+    "@gsl",
+    "@safeint",
+]
+
+cc_library(
+    name = "mlas_sse2",
+    srcs = [
+        "core/mlas/lib/qgemm_kernel_sse.cpp",
+        "core/mlas/lib/x86_64/DgemmKernelSse2.S",
+        "core/mlas/lib/x86_64/SconvKernelSse2.S",
+        "core/mlas/lib/x86_64/SgemmKernelSse2.S",
+        "core/mlas/lib/x86_64/SgemmTransposePackB16x4Sse2.S",
+        "core/mlas/lib/x86_64/SpoolKernelSse2.S",
+        "core/mlas/lib/x86_64/cvtfp16a.S",
+    ],
+    hdrs = MLAS_HDRS,
+    copts = ORT_COPTS + ["-msse2"],
+    local_defines = ORT_LOCAL_DEFINES,
+    includes = MLAS_INCLUDES,
+    deps = MLAS_DEPS,
+)
+
+cc_library(
+    name = "mlas_avx",
+    srcs = [
+        "core/mlas/lib/intrinsics/avx/min_max_elements.cpp",
+        "core/mlas/lib/x86_64/DgemmKernelAvx.S",
+        "core/mlas/lib/x86_64/SconvKernelAvx.S",
+        "core/mlas/lib/x86_64/SgemmKernelAvx.S",
+        "core/mlas/lib/x86_64/SgemmKernelM1Avx.S",
+        "core/mlas/lib/x86_64/SgemmKernelM1TransposeBAvx.S",
+        "core/mlas/lib/x86_64/SgemmTransposePackB16x4Avx.S",
+        "core/mlas/lib/x86_64/SoftmaxKernelAvx.S",
+        "core/mlas/lib/x86_64/SpoolKernelAvx.S",
+    ],
+    hdrs = MLAS_HDRS,
+    copts = ORT_COPTS + ["-mavx"],
+    local_defines = ORT_LOCAL_DEFINES,
+    includes = MLAS_INCLUDES,
+    deps = MLAS_DEPS,
+)
+
+cc_library(
+    name = "mlas_avx2",
+    srcs = [
+        "core/mlas/lib/intrinsics/avx2/qdwconv_avx2.cpp",
+        "core/mlas/lib/intrinsics/avx2/qladd_avx2.cpp",
+        "core/mlas/lib/intrinsics/avx2/saturation_check_avx2.cpp",
+        "core/mlas/lib/rotary_embedding_kernel_avx2.cpp",
+        "core/mlas/lib/sqnbitgemm_kernel_avx2.cpp",
+        "core/mlas/lib/sqnbitgemm_lut_kernel_avx2.cpp",
+        "core/mlas/lib/qgemm_kernel_avx2.cpp",
+        "core/mlas/lib/x86_64/ConvSymKernelAvx2.S",
+        "core/mlas/lib/x86_64/DgemmKernelFma3.S",
+        "core/mlas/lib/x86_64/ErfKernelFma3.S",
+        "core/mlas/lib/x86_64/LogisticKernelFma3.S",
+        "core/mlas/lib/x86_64/QgemmU8S8KernelAvx2.S",
+        "core/mlas/lib/x86_64/QgemmU8U8KernelAvx2.S",
+        "core/mlas/lib/x86_64/QgemmU8X8KernelAvx2.S",
+        "core/mlas/lib/x86_64/QgemvU8S8KernelAvx2.S",
+        "core/mlas/lib/x86_64/QgemvU8S8KernelAvxVnni.S",
+        "core/mlas/lib/x86_64/SconvKernelFma3.S",
+        "core/mlas/lib/x86_64/SgemmKernelFma3.S",
+        "core/mlas/lib/x86_64/TanhKernelFma3.S",
+        "core/mlas/lib/x86_64/TransKernelFma3.S",
+        "core/mlas/lib/x86_64/cvtfp16Avx.S",
+    ],
+    hdrs = MLAS_HDRS,
+    copts = ORT_COPTS + ["-mavx2", "-mfma", "-mf16c", "-mavxvnni"],
+    local_defines = ORT_LOCAL_DEFINES,
+    includes = MLAS_INCLUDES,
+    deps = MLAS_DEPS,
+)
+
+cc_library(
+    name = "mlas_avx512f",
+    srcs = [
+        "core/mlas/lib/intrinsics/avx512/gelu_avx512f.cpp",
+        "core/mlas/lib/intrinsics/avx512/quantize_avx512f.cpp",
+        "core/mlas/lib/intrinsics/avx512/silu_avx512f.cpp",
+        "core/mlas/lib/x86_64/DgemmKernelAvx512F.S",
+        "core/mlas/lib/x86_64/SconvKernelAvx512F.S",
+        "core/mlas/lib/x86_64/SgemmKernelAvx512F.S",
+        "core/mlas/lib/x86_64/SoftmaxKernelAvx512F.S",
+        "core/mlas/lib/x86_64/SpoolKernelAvx512F.S",
+        "core/mlas/lib/x86_64/TransKernelAvx512F.S",
+    ],
+    hdrs = MLAS_HDRS,
+    copts = ORT_COPTS + ["-mavx512f"],
+    local_defines = ORT_LOCAL_DEFINES,
+    includes = MLAS_INCLUDES,
+    deps = MLAS_DEPS,
+)
+
+cc_library(
+    name = "mlas_avx512core",
+    srcs = [
+        "core/mlas/lib/sqnbitgemm_kernel_avx512.cpp",
+        "core/mlas/lib/x86_64/ConvSymKernelAvx512Core.S",
+        "core/mlas/lib/x86_64/QgemmU8X8KernelAvx512Core.S",
+        "core/mlas/lib/x86_64/QgemvU8S8KernelAvx512Core.S",
+        "core/mlas/lib/x86_64/QgemvU8S8KernelAvx512Vnni.S",
+    ],
+    hdrs = MLAS_HDRS,
+    copts = ORT_COPTS + ["-mfma", "-mavx512vnni", "-mavx512bw", "-mavx512dq", "-mavx512vl"],
+    local_defines = ORT_LOCAL_DEFINES,
+    includes = MLAS_INCLUDES,
+    deps = MLAS_DEPS,
+)
+
+cc_library(
+    name = "mlas_avx512vnni",
+    srcs = [
+        "core/mlas/lib/sqnbitgemm_kernel_avx512vnni.cpp",
+        "core/mlas/lib/q4gemm_avx512.cpp",
+    ],
+    hdrs = MLAS_HDRS,
+    copts = ORT_COPTS + ["-mfma", "-mavx512vnni", "-mavx512bw", "-mavx512dq", "-mavx512vl", "-mavx512f"],
+    local_defines = ORT_LOCAL_DEFINES,
+    includes = MLAS_INCLUDES,
+    deps = MLAS_DEPS,
+)
+
+cc_library(
+    name = "mlas_amx",
+    srcs = [
+        "core/mlas/lib/qgemm_kernel_amx.cpp",
+        "core/mlas/lib/x86_64/QgemmU8S8KernelAmx.S",
+        "core/mlas/lib/x86_64/QgemmU8S8KernelAmxCommon.S",
+    ],
+    hdrs = MLAS_HDRS,
+    copts = ORT_COPTS + ["-mavx2", "-mavx512bw", "-mavx512dq", "-mavx512vl", "-mavx512f"],
+    local_defines = ORT_LOCAL_DEFINES,
+    includes = MLAS_INCLUDES,
+    deps = MLAS_DEPS,
+)
+
+cc_library(
+    name = "mlas_sse41",
+    srcs = [
+        "core/mlas/lib/qgemm_kernel_sse41.cpp",
+    ],
+    hdrs = MLAS_HDRS,
+    copts = ORT_COPTS + ["-mssse3", "-msse4.1"],
+    local_defines = ORT_LOCAL_DEFINES,
+    includes = MLAS_INCLUDES,
+    deps = MLAS_DEPS,
+)
+
+cc_library(
+    name = "onnxruntime_mlas",
+    srcs = [
+        "core/mlas/lib/activate.cpp",
+        "core/mlas/lib/activate_fp16.cpp",
+        "core/mlas/lib/cast.cpp",
+        "core/mlas/lib/compute.cpp",
+        "core/mlas/lib/convolve.cpp",
+        "core/mlas/lib/convsym.cpp",
+        "core/mlas/lib/dequantize.cpp",
+        "core/mlas/lib/dgemm.cpp",
+        "core/mlas/lib/dwconv.cpp",
+        "core/mlas/lib/erf.cpp",
+        "core/mlas/lib/flashattn.cpp",
+        "core/mlas/lib/gelu.cpp",
+        "core/mlas/lib/halfgemm.cpp",
+        "core/mlas/lib/logistic.cpp",
+        "core/mlas/lib/platform.cpp",
+        "core/mlas/lib/pooling.cpp",
+        "core/mlas/lib/pooling_fp16.cpp",
+        "core/mlas/lib/q4_dq.cpp",
+        "core/mlas/lib/q4gemm.cpp",
+        "core/mlas/lib/qdwconv.cpp",
+        "core/mlas/lib/qdwconv_kernelsize.cpp",
+        "core/mlas/lib/qgemm.cpp",
+        "core/mlas/lib/qgemm_kernel_default.cpp",
+        "core/mlas/lib/qladd.cpp",
+        "core/mlas/lib/qlgavgpool.cpp",
+        "core/mlas/lib/qlmul.cpp",
+        "core/mlas/lib/qlutgemm.cpp",
+        "core/mlas/lib/qnbitgemm.cpp",
+        "core/mlas/lib/qpostprocessor.cpp",
+        "core/mlas/lib/quantize.cpp",
+        "core/mlas/lib/reorder.cpp",
+        "core/mlas/lib/rotary_embedding.cpp",
+        "core/mlas/lib/saturation_check.cpp",
+        "core/mlas/lib/sgemm.cpp",
+        "core/mlas/lib/silu.cpp",
+        "core/mlas/lib/snchwc.cpp",
+        "core/mlas/lib/tanh.cpp",
+        "core/mlas/lib/threading.cpp",
+        "core/mlas/lib/transpose.cpp",
+        "core/mlas/lib/eltwise.cpp",
+    ],
+    hdrs = MLAS_HDRS,
+    copts = ORT_COPTS,
+    local_defines = ORT_LOCAL_DEFINES,
+    includes = MLAS_INCLUDES,
+    linkopts = ["-lpthread"],
+    deps = [
+        ":mlas_amx",
+        ":mlas_avx",
+        ":mlas_avx2",
+        ":mlas_avx512core",
+        ":mlas_avx512f",
+        ":mlas_avx512vnni",
+        ":mlas_sse2",
+        ":mlas_sse41",
+        "@cpuinfo",
+        "@gsl",
+    ],
+)
+
+# ─── onnxruntime_graph ────────────────────────────────────────────────────────
+
+cc_library(
+    name = "onnxruntime_graph",
+    srcs = glob(
+        [
+            "core/graph/*.cc",
+            "core/graph/contrib_ops/*.cc",
+            "core/graph/data_propagation/*.cc",
+        ],
+        exclude = [
+            "core/graph/*test*",
+            "core/graph/dml_ops/**",
+        ],
+    ),
+    hdrs = glob([
+        "core/graph/**/*.h",
+    ]),
+    copts = ORT_COPTS,
+    local_defines = ORT_LOCAL_DEFINES,
+    includes = ORT_INCLUDES,
+    deps = [
+        ":onnxruntime_common",
+        ":onnxruntime_flatbuffers",
+        ":onnxruntime_mlas",
+    ] + ORT_COMMON_DEPS,
+)
+
+# ─── onnxruntime_lora ─────────────────────────────────────────────────────────
+
+cc_library(
+    name = "onnxruntime_lora",
+    srcs = glob(["lora/*.cc"]),
+    hdrs = glob([
+        "lora/*.h",
+        "lora/adapter_format/*.h",
+    ]),
+    copts = ORT_COPTS,
+    local_defines = ORT_LOCAL_DEFINES,
+    includes = ORT_INCLUDES + ["lora"],
+    deps = [
+        ":onnxruntime_common",
+        ":onnxruntime_flatbuffers",
+    ] + ORT_COMMON_DEPS,
+)
+
+# ─── onnxruntime_framework ────────────────────────────────────────────────────
+
+cc_library(
+    name = "onnxruntime_framework",
+    srcs = glob(
+        ["core/framework/*.cc"],
+        exclude = ["core/framework/*test*"],
+    ),
+    hdrs = glob(["core/framework/*.h"]),
+    copts = ORT_COPTS + ["-Wno-nonnull-compare"],
+    local_defines = ORT_LOCAL_DEFINES,
+    includes = ORT_INCLUDES,
+    deps = [
+        ":onnxruntime_common",
+        ":onnxruntime_flatbuffers",
+        ":onnxruntime_graph",
+        ":onnxruntime_mlas",
+    ] + ORT_COMMON_DEPS,
+)
+
+# ─── onnxruntime_util ─────────────────────────────────────────────────────────
+
+cc_library(
+    name = "onnxruntime_util",
+    srcs = glob(["core/util/*.cc"]),
+    hdrs = glob(["core/util/*.h"]),
+    copts = ORT_COPTS,
+    local_defines = ORT_LOCAL_DEFINES,
+    includes = ORT_INCLUDES,
+    deps = [
+        ":onnxruntime_common",
+    ] + ORT_COMMON_DEPS,
+)
+
+# ─── onnxruntime_providers (CPU) ──────────────────────────────────────────────
+
+cc_library(
+    name = "onnxruntime_providers",
+    srcs = glob(
+        [
+            "core/providers/*.cc",
+            "contrib_ops/cpu/**/*.cc",
+        ],
+        exclude = [
+            "contrib_ops/cpu/*test*",
+            "contrib_ops/cpu/aten_ops/**",
+        ],
+    ) + ["//onnxruntime/core/providers/cpu:cpu_srcs_filegroup"],
+    hdrs = glob([
+        "core/providers/*.h",
+        "contrib_ops/cpu/**/*.h",
+        "core/providers/op_kernel_type_control_overrides.inc",
+    ]),
+    copts = ORT_COPTS,
+    local_defines = ORT_LOCAL_DEFINES,
+    includes = ORT_INCLUDES,
+    deps = [
+        ":onnxruntime_common",
+        ":onnxruntime_flatbuffers",
+        ":onnxruntime_framework",
+        ":onnxruntime_graph",
+        ":onnxruntime_mlas",
+        ":onnxruntime_util",
+        "//onnxruntime/core/providers/cpu:cpu_headers",
+    ] + ORT_COMMON_DEPS,
+)
+
+# ─── onnxruntime_providers_shared (used by EP shared libraries) ──────────────
+
+cc_library(
+    name = "onnxruntime_providers_shared",
+    srcs = glob(["core/providers/shared_library/*.cc"]),
+    hdrs = glob(["core/providers/shared_library/*.h"]),
+    copts = ORT_COPTS,
+    local_defines = ORT_LOCAL_DEFINES,
+    includes = ORT_INCLUDES,
+    deps = [
+        ":onnxruntime_common",
+        ":onnxruntime_framework",
+    ] + ORT_COMMON_DEPS,
+)
+
+# ─── onnxruntime_optimizer ────────────────────────────────────────────────────
+
+cc_library(
+    name = "onnxruntime_optimizer",
+    srcs = glob(
+        ["core/optimizer/**/*.cc"],
+        exclude = ["core/optimizer/**/*test*"],
+    ),
+    hdrs = glob(["core/optimizer/**/*.h"]),
+    copts = ORT_COPTS,
+    local_defines = ORT_LOCAL_DEFINES,
+    includes = ORT_INCLUDES,
+    deps = [
+        ":onnxruntime_common",
+        ":onnxruntime_flatbuffers",
+        ":onnxruntime_framework",
+        ":onnxruntime_graph",
+        ":onnxruntime_mlas",
+        ":onnxruntime_util",
+    ] + ORT_COMMON_DEPS,
+)
+
+# ─── onnxruntime_session ──────────────────────────────────────────────────────
+
+cc_library(
+    name = "onnxruntime_session",
+    srcs = glob(
+        [
+            "core/session/*.cc",
+            "core/session/plugin_ep/*.cc",
+        ],
+        exclude = ["core/session/*test*"],
+    ),
+    hdrs = glob([
+        "core/session/*.h",
+        "core/session/plugin_ep/*.h",
+    ]),
+    copts = ORT_COPTS,
+    local_defines = ORT_LOCAL_DEFINES,
+    includes = ORT_INCLUDES,
+    deps = [
+        ":onnxruntime_common",
+        ":onnxruntime_flatbuffers",
+        ":onnxruntime_framework",
+        ":onnxruntime_graph",
+        ":onnxruntime_lora",
+        ":onnxruntime_mlas",
+        ":onnxruntime_optimizer",
+        ":onnxruntime_providers",
+        ":onnxruntime_util",
+    ] + ORT_COMMON_DEPS + [
+        "@cxxopts",
+        "@dlpack",
+    ],
+)
+
+# ─── Tests ──────────────────────────────────────────────────────────────────
+
+ORT_TEST_DEPS = [
+    ":onnxruntime_session",
+    ":onnxruntime_optimizer",
+    ":onnxruntime_providers",
+    ":onnxruntime_lora",
+    ":onnxruntime_framework",
+    ":onnxruntime_graph",
+    ":onnxruntime_util",
+    ":onnxruntime_mlas",
+    ":onnxruntime_common",
+    ":onnxruntime_flatbuffers",
+    "//:onnxruntime_include_headers",
+    "@googletest//:gtest_main",
+]
+
+cc_test(
+    name = "test_run_options",
+    srcs = ["test/shared_lib/test_run_options.cc"],
+    copts = ORT_COPTS,
+    linkstatic = True,
+    deps = ORT_TEST_DEPS,
+)
+
+cc_test(
+    name = "test_version",
+    srcs = ["test/shared_lib/test_version.cc"],
+    copts = ORT_COPTS,
+    linkstatic = True,
+    deps = ORT_TEST_DEPS + [
+        "@abseil-cpp//absl/strings",
+    ],
+)
+
+cc_test(
+    name = "test_session_options",
+    srcs = ["test/shared_lib/test_session_options.cc"],
+    copts = ORT_COPTS,
+    local_defines = ORT_LOCAL_DEFINES,
+    includes = ORT_INCLUDES,
+    linkstatic = True,
+    deps = ORT_TEST_DEPS + [
+        ":ort_internal_headers",
+    ],
+)

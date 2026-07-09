@@ -1,0 +1,23 @@
+# Package marker for third_party build files.
+exports_files(glob(["*.bazel"]))
+
+# ─── Platform-aware aliases for NVIDIA libraries ────────────────────────────
+# These select the correct platform-specific archive based on the target CPU.
+
+alias(
+    name = "cudnn",
+    actual = select({
+        "@platforms//cpu:aarch64": "@cudnn_aarch64",
+        "//conditions:default": "@cudnn",
+    }),
+    visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "tensorrt",
+    actual = select({
+        "@platforms//cpu:aarch64": "@tensorrt_aarch64",
+        "//conditions:default": "@tensorrt",
+    }),
+    visibility = ["//visibility:public"],
+)

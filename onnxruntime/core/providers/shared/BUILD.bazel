@@ -1,0 +1,37 @@
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+
+package(default_visibility = ["//visibility:public"])
+
+# ─── Headers visible to the core runtime ────────────────────────────────────
+
+cc_library(
+    name = "shared_provider_headers",
+    hdrs = ["common.h"],
+    includes = [],
+)
+
+# ─── onnxruntime_providers_shared shared library ────────────────────────────
+# Minimal bridge .so exporting Provider_GetHost / Provider_SetHost.
+# EP shared libraries (CUDA, TensorRT, …) link against this at build time;
+# the main onnxruntime loads it with RTLD_GLOBAL at runtime.
+
+cc_binary(
+    name = "libonnxruntime_providers_shared.so",
+    srcs = [
+        "common.cc",
+        "common.h",
+    ],
+    copts = ["-std=c++20"],
+    linkshared = True,
+    linkopts = [
+        "-Wl,--version-script=$(location version_script.lds)",
+        "-Wl,--gc-sections",
+        "-Wl,-z,noexecstack",
+    ],
+    additional_linker_inputs = ["version_script.lds"],
+)
+
+alias(
+    name = "onnxruntime_providers_shared",
+    actual = ":libonnxruntime_providers_shared.so",
+)
